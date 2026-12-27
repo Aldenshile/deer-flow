@@ -28,6 +28,7 @@ from deerflow.config import agents_config as _ac
 from deerflow.config.agents_config import (
     SOUL_FILENAME,
     AgentConfig,
+    AgentDefinition,
     resolve_agent_dir,
     validate_agent_name,
 )
@@ -116,6 +117,18 @@ class FileAgentStore(AgentStore):
                     logger.warning("Skipping agent '%s': %s", entry.name, e)
         agents.sort(key=lambda a: a.name)
         return agents
+
+    def list_definitions(self, *, user_id: str | None = None) -> list[AgentDefinition]:
+        definitions = []
+        for config in self.list(user_id=user_id):
+            try:
+                soul = self.get_soul(config.name, user_id=user_id)
+            except (OSError, UnicodeDecodeError) as exc:
+                # Keep a failed read distinct from an agent with no SOUL.md.
+                logger.warning("Skipping agent '%s': cannot read SOUL.md: %s", config.name, exc)
+                continue
+            definitions.append(AgentDefinition(config, soul))
+        return definitions
 
     def list_all(self) -> list[tuple[str, AgentConfig]]:
         return self.snapshot()[1]

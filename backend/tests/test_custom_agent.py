@@ -1443,6 +1443,23 @@ class TestAgentsAPIErrorDetail:
         assert response.json() == {"detail": "Failed to update agent"}
         assert str(config_file) in caplog.text
 
+    @pytest.mark.parametrize("damage", ["invalid_utf8", "directory"])
+    def test_list_agents_skips_unreadable_soul(self, agent_client, tmp_path, damage):
+        for name in ("broken", "healthy"):
+            assert agent_client.post("/api/agents", json={"name": name, "soul": name}).status_code == 201
+        soul = self._user_dir(tmp_path) / "agents" / "broken" / "SOUL.md"
+        if damage == "directory":
+            soul.unlink()
+            soul.mkdir()
+        else:
+            soul.write_bytes(b"\xff")
+
+        response = agent_client.get("/api/agents")
+
+        assert response.status_code == 200
+        assert [(a["name"], a["soul"]) for a in response.json()["agents"]] == [("healthy", "healthy")]
+        assert agent_client.get("/api/agents/broken").status_code == 500
+
     def test_list_agents_os_error_returns_fixed_500(self, agent_client, tmp_path, caplog):
         agents_root = self._user_dir(tmp_path) / "agents"
         agents_root.parent.mkdir(parents=True)
